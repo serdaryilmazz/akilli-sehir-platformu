@@ -1,0 +1,75 @@
+version: '3.8'
+
+# Bu stack, sadece Türkiye lokasyonuna özel servisleri içerir.
+# Bu servisler, 'country=turkey' etiketi olan düğümlerde çalışacaktır.
+# Lütfen imaj adlarındaki xramas kısmını güncelleyin.
+
+services:
+  traffic_sensor_ingest_service:
+    image: xramas/sc-traffic-ingest:latest
+    networks:
+      - common_net # RabbitMQ'ya mesaj göndermek için ortak ağa erişim
+      - turkey_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.country == turkey]
+    ports:
+      - "8012:8000"
+  
+  traffic_analytics_service:
+    image: xramas/sc-traffic-analytics:latest
+    networks:
+      - common_net # Veritabanlarına ve RabbitMQ'ya erişim için
+      - turkey_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - INFLUXDB_URL=http://influxdb:8086
+      - INFLUXDB_TOKEN=my-super-secret-token
+      - INFLUXDB_ORG=my-org
+      - INFLUXDB_BUCKET=smart_city_bucket
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=smart_city_db
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.country == turkey]
+    ports:
+      - "8013:8000"
+
+  ml_traffic_prediction_service:
+    image: xramas/sc-ml-traffic-worker:latest
+    networks:
+      - common_net # RabbitMQ'ya erişim için
+      - turkey_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.country == turkey]
+    ports:
+      - "8015:8000"
+
+  image_traffic_extraction_service:
+    image: xramas/sc-img-traffic-extraction:latest
+    networks:
+      - common_net # RabbitMQ'ya erişim için
+      - turkey_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.country == turkey]
+
+# Bu stack, 'common' stack tarafından önceden oluşturulmuş ağları kullanır.
+networks:
+  common_net:
+    external: true
+  turkey_net:
+    external: true

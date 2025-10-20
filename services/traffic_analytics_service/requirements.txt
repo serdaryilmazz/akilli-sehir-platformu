@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+pika
+pandas
+influxdb-client
+psycopg2-binary
+prometheus-fastapi-instrumentator
+prometheus_client

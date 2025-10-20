@@ -1,0 +1,88 @@
+{
+  "rabbit_version": "3.11",
+  "users": [
+    {
+      "name": "guest",
+      "password_hash": "8G66Q3JV2A2m3tTKIU8U8i4n2CYbFfJ+aoglJylaDkM92CJo",
+      "hashing_algorithm": "rabbit_password_hashing_sha256",
+      "tags": "administrator"
+    }
+  ],
+  "vhosts": [
+    {
+      "name": "/"
+    }
+  ],
+  "permissions": [
+    {
+      "user": "guest",
+      "vhost": "/",
+      "configure": ".*",
+      "write": ".*",
+      "read": ".*"
+    }
+  ],
+  "exchanges": [
+    {
+      "name": "raw_data_exchange",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "processed_data_exchange",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "ml_input_exchange",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "raw_data_queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "notifications_queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    }
+  ],
+  "bindings": [
+    {
+      "source": "raw_data_exchange",
+      "vhost": "/",
+      "destination": "raw_data_queue",
+      "destination_type": "queue",
+      "routing_key": "traffic.sensor.raw",
+      "arguments": {}
+    },
+    {
+      "source": "raw_data_exchange",
+      "vhost": "/",
+      "destination": "raw_data_queue",
+      "destination_type": "queue",
+      "routing_key": "environment.sensor.raw",
+      "arguments": {}
+    }
+  ]
+}

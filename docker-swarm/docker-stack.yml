@@ -1,0 +1,307 @@
+version: '3.8'
+
+services:
+  ########################################
+  # ORTAK ALTYAPI VE DESTEK SERVİSLERİ   #
+  ########################################
+
+  postgres:
+    image: postgres:14-alpine
+    networks:
+      - common_net
+    environment:
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=smart_city_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./../postgres/init:/docker-entrypoint-initdb.d
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.role == common]
+
+  influxdb:
+    image: influxdb:2.7-alpine
+    networks:
+      - common_net
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=password123
+      - DOCKER_INFLUXDB_INIT_ORG=my-org
+      - DOCKER_INFLUXDB_INIT_BUCKET=smart_city_bucket
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=my-super-secret-token
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.role == common]
+
+  rabbitmq:
+    image: rabbitmq:3.11-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - common_net
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./../rabbitmq/definitions.json:/etc/rabbitmq/definitions.json
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.role == common]
+
+  prometheus:
+    image: prom/prometheus:v2.45.0
+    ports:
+      - "9090:9090"
+    networks:
+      - common_net
+    volumes:
+      - ./../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.role == common]
+
+  grafana:
+    image: grafana/grafana:9.5.3
+    ports:
+      - "3001:3000"
+    networks:
+      - common_net
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./../grafana/provisioning/:/etc/grafana/provisioning/
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.role == common]
+
+  ########################################
+  # ORTAK MANTIK VE ARAYÜZ SERVİSLERİ     #
+  ########################################
+
+  api_gateway:
+    image: xramas/sc-api-gateway:latest
+    ports:
+      - "8000:8000"
+      - "8001:8001"
+    networks:
+      - common_net
+      - turkey_net
+      - germany_net
+    environment:
+      - KONG_DATABASE=off
+      - KONG_DECLARATIVE_CONFIG=/etc/kong/kong.yml
+    volumes:
+      - ./../services/api_gateway:/etc/kong
+    deploy:
+      replicas: 2
+      placement:
+        constraints: [node.labels.role == common]
+
+  smart_city_dashboard:
+    image: xramas/sc-dashboard:latest
+    ports:
+      - "3000:3000"
+    networks:
+      - common_net
+    deploy:
+      replicas: 2
+      placement:
+        constraints: [node.labels.role == common]
+
+  data_preprocessing_service:
+    image: xramas/sc-preprocessing:latest
+    networks:
+      - common_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    deploy:
+      replicas: 2
+      placement:
+        constraints: [node.labels.role == common]
+
+  user_management_service:
+    image: xramas/sc-user-mgmt:latest
+    networks:
+      - common_net
+    environment:
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=smart_city_db
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+      - SECRET_KEY=bu-secret-key-uretim-icin-env-den-gelmeli
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.role == common]
+    ports:
+      - "8017:8000"
+
+  notification_service:
+    image: xramas/sc-notification:latest
+    networks:
+      - common_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.role == common]
+
+  ########################################
+  # ALMANYA'YA ÖZEL SERVİSLER           #
+  ########################################
+
+  environment_sensor_ingest_service:
+    image: xramas/sc-env-ingest:latest
+    networks:
+      - common_net
+      - germany_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.country == germany]
+    ports:
+      - "8019:8000"
+
+  environment_analytics_service:
+    image: xramas/sc-env-analytics:latest
+    networks:
+      - common_net
+      - germany_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - INFLUXDB_URL=http://influxdb:8086
+      - INFLUXDB_TOKEN=my-super-secret-token
+      - INFLUXDB_ORG=my-org
+      - INFLUXDB_BUCKET=smart_city_bucket
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=smart_city_db
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.country == germany]
+    ports:
+      - "8014:8000"
+
+  ml_air_quality_prediction_service:
+    image: xramas/sc-ml-air-worker:latest
+    networks:
+      - common_net
+      - germany_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.country == germany]
+    ports:
+      - "8016:8000"
+
+  image_environment_extraction_service:
+    image: xramas/sc-img-env-extraction:latest
+    networks:
+      - common_net
+      - germany_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.country == germany]
+
+  ########################################
+  # TÜRKİYE'YE ÖZEL SERVİSLER           #
+  ########################################
+
+  traffic_sensor_ingest_service:
+    image: xramas/sc-traffic-ingest:latest
+    networks:
+      - common_net
+      - turkey_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.country == turkey]
+    ports:
+      - "8012:8000"
+
+  traffic_analytics_service:
+    image: xramas/sc-traffic-analytics:latest
+    networks:
+      - common_net
+      - turkey_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - INFLUXDB_URL=http://influxdb:8086
+      - INFLUXDB_TOKEN=my-super-secret-token
+      - INFLUXDB_ORG=my-org
+      - INFLUXDB_BUCKET=smart_city_bucket
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=smart_city_db
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.country == turkey]
+    ports:
+      - "8013:8000"
+
+  ml_traffic_prediction_service:
+    image: xramas/sc-ml-traffic-worker:latest
+    networks:
+      - common_net
+      - turkey_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.country == turkey]
+    ports:
+      - "8015:8000"
+
+  image_traffic_extraction_service:
+    image: xramas/sc-img-traffic-extraction:latest
+    networks:
+      - common_net
+      - turkey_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.country == turkey]
+
+networks:
+  common_net:
+    driver: overlay
+    attachable: true
+  turkey_net:
+    driver: overlay
+    attachable: true
+  germany_net:
+    driver: overlay
+    attachable: true
+
+volumes:
+  postgres_data:
+  influxdb_data:
+  rabbitmq_data:
+  grafana_data:

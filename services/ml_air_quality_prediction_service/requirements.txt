@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+pika
+scikit-learn
+joblib
+pandas
+prometheus-fastapi-instrumentator
+prometheus_client

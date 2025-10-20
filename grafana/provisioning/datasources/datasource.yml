@@ -1,0 +1,10 @@
+# Grafana veri kaynaklarını otomatik olarak yapılandırır
+apiVersion: 1
+
+datasources:
+  - name: Prometheus # Veri kaynağının Grafana'daki adı
+    type: prometheus
+    access: proxy # Grafana sunucusu üzerinden erişim
+    url: http://prometheus:9090 # Docker ağındaki Prometheus adresi
+    isDefault: true # Varsayılan veri kaynağı yap
+    editable: true

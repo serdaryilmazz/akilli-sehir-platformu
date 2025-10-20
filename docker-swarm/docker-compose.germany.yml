@@ -1,0 +1,75 @@
+version: '3.8'
+
+# Bu stack, sadece Almanya lokasyonuna özel servisleri içerir.
+# Bu servisler, 'country=germany' etiketi olan düğümlerde çalışacaktır.
+# Lütfen imaj adlarındaki xramas kısmını güncelleyin.
+
+services:
+  environment_sensor_ingest_service:
+    image: ramas/sc-env-ingest:latest
+    networks:
+      - common_net # RabbitMQ'ya mesaj göndermek için ortak ağa erişim
+      - germany_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.country == germany]
+    ports:
+      - "8019:8000"
+      
+  environment_analytics_service:
+    image: xramas/sc-env-analytics:latest
+    networks:
+      - common_net # Veritabanlarına ve RabbitMQ'ya erişim için
+      - germany_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - INFLUXDB_URL=http://influxdb:8086
+      - INFLUXDB_TOKEN=my-super-secret-token
+      - INFLUXDB_ORG=my-org
+      - INFLUXDB_BUCKET=smart_city_bucket
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=smart_city_db
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.country == germany]
+    ports:
+      - "8014:8000"
+
+  ml_air_quality_prediction_service:
+    image: xramas/sc-ml-air-worker:latest
+    networks:
+      - common_net # RabbitMQ'ya erişim için
+      - germany_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.country == germany]
+    ports:
+      - "8016:8000"
+
+  image_environment_extraction_service:
+    image: xramas/sc-img-env-extraction:latest
+    networks:
+      - common_net # RabbitMQ'ya erişim için      
+      - germany_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.country == germany]
+
+# Bu stack, 'common' stack tarafından önceden oluşturulmuş ağları kullanır.
+networks:
+  common_net:
+    external: true
+  germany_net:
+    external: true

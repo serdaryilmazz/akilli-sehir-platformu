@@ -1,0 +1,5 @@
+fastapi
+uvicorn[standard]
+pika
+prometheus-fastapi-instrumentator
+prometheus_client

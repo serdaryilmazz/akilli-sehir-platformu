@@ -1,0 +1,93 @@
+# Bu pipeline, Docker imajlarını build eder, test eder ve GitLab Registry'e kaydeder.
+
+# Docker-in-Docker (dind) servisini kullanarak pipeline içinde Docker komutları çalıştırılır.
+image: docker:24.0.5
+services:
+  - docker:24.0.5-dind
+
+variables:
+  # Yeni servislerin path'leri
+  IMAGE_TRAFFIC_SERVICE_PATH: ./services/image_traffic_extraction_service
+  IMAGE_ENVIRONMENT_SERVICE_PATH: ./services/image_environment_extraction_service
+  # GitLab Container Registry için imaj adları
+  IMAGE_TRAFFIC_TAG: $CI_REGISTRY_IMAGE/image-traffic-extraction:latest
+  IMAGE_ENVIRONMENT_TAG: $CI_REGISTRY_IMAGE/image-environment-extraction:latest
+
+stages:
+  - build
+  - test
+
+# --- TRAFİK SERVİSİ İÇİN İŞLER ---
+build_traffic_service:
+  stage: build
+  before_script:
+    # GitLab Registry'e giriş yap
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+  script:
+    # Docker imajını build et
+    - docker build -t $IMAGE_TRAFFIC_TAG $IMAGE_TRAFFIC_SERVICE_PATH
+    # Modeli eğit (Bu adım uzun sürebilir, gerçek projede önceden eğitilmiş model kullanılır)
+    # Konteyner içinde eğitim scriptini çalıştırıyoruz.
+    - echo "Model eğitimi başlıyor..."
+    - docker run $IMAGE_TRAFFIC_TAG python training/train.py
+    # Eğitilmiş modeli içeren yeni bir imaj katmanı oluşturmak için commit
+    # 1. Çalışan konteyneri bul
+    - CONTAINER_ID=$(docker ps -lq)
+    # 2. Değişiklikleri (eğitilmiş modeli) yeni bir imaja kaydet
+    - docker commit $CONTAINER_ID $IMAGE_TRAFFIC_TAG
+    # İmajı GitLab Registry'e push et
+    - docker push $IMAGE_TRAFFIC_TAG
+  rules:
+    # Sadece bu servisin dosyaları değiştiğinde çalışsın
+    - if: $CI_COMMIT_BRANCH == "main"
+      changes:
+        - services/image_traffic_extraction_service/**/*
+
+test_traffic_service:
+  stage: test
+  needs:
+    - build_traffic_service
+  before_script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+  script:
+    # Test için imajı Registry'den çek
+    - docker pull $IMAGE_TRAFFIC_TAG
+    # Test scriptini çalıştır (Bu örnekte test scripti yok, sadece çalıştırılabilirliği kontrol ediyoruz)
+    - echo "Test aşaması (simülasyon)..."
+    - docker run $IMAGE_TRAFFIC_TAG echo "Servis test edildi."
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      changes:
+        - services/image_traffic_extraction_service/**/*
+
+# --- ÇEVRE SERVİSİ İÇİN İŞLER (Trafik ile aynı mantık) ---
+build_environment_service:
+  stage: build
+  before_script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+  script:
+    - docker build -t $IMAGE_ENVIRONMENT_TAG $IMAGE_ENVIRONMENT_SERVICE_PATH
+    - echo "Model eğitimi başlıyor..."
+    - docker run $IMAGE_ENVIRONMENT_TAG python training/train.py
+    - CONTAINER_ID=$(docker ps -lq)
+    - docker commit $CONTAINER_ID $IMAGE_ENVIRONMENT_TAG
+    - docker push $IMAGE_ENVIRONMENT_TAG
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      changes:
+        - services/image_environment_extraction_service/**/*
+
+test_environment_service:
+  stage: test
+  needs:
+    - build_environment_service
+  before_script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+  script:
+    - docker pull $IMAGE_ENVIRONMENT_TAG
+    - echo "Test aşaması (simülasyon)..."
+    - docker run $IMAGE_ENVIRONMENT_TAG echo "Servis test edildi."
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      changes:
+        - services/image_environment_extraction_service/**/*

@@ -1,0 +1,30 @@
+# Prometheus ana yapılandırma dosyası
+global:
+  scrape_interval: 15s # Varsayılan olarak her 15 saniyede bir metrikleri tara
+  evaluation_interval: 15s # Kuralları her 15 saniyede bir değerlendir
+
+scrape_configs:
+  # Prometheus'un kendisini de izlemesi için
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Docker Compose içindeki Python API servislerini otomatik olarak bul ve izle
+  # Not: Bu servislerin /metrics endpoint'i sunması gerekir.
+  - job_name: 'smartcity-services'
+    # Docker DNS'i kullanarak servisleri buluyoruz
+    dns_sd_configs:
+      - names:
+          - 'traffic_sensor_ingest_service'
+          - 'environment_sensor_ingest_service'
+          - 'traffic_analytics_service'
+          - 'environment_analytics_service'
+          - 'ml_traffic_prediction_service'
+          - 'ml_air_quality_prediction_service'
+          - 'user_management_service'
+        type: 'A'
+        port: 8000 # Servislerin çalıştığı port
+#  - job_name: 'smartcity-services'
+#    static_configs:
+#      - targets: ['traffic_analytics_service:8000', 'environment_analytics_service:8000']
+  

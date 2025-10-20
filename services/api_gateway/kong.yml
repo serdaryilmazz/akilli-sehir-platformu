@@ -1,0 +1,79 @@
+_format_version: "2.1"
+_comment: "Declarative configuration for Kong"
+
+services:
+  # Ingest Servisleri
+  - name: traffic-ingest-service
+    url: http://traffic_sensor_ingest_service:8000
+  - name: environment-ingest-service
+    url: http://environment_sensor_ingest_service:8000
+  # Analiz Servisleri
+  - name: traffic-analytics-service
+    url: http://traffic_analytics_service:8000
+  - name: environment-analytics-service
+    url: http://environment_analytics_service:8000
+  # ML Servisleri
+  - name: traffic-ml-service
+    url: http://ml_traffic_prediction_service:8000
+  - name: air-quality-ml-service
+    url: http://ml_air_quality_prediction_service:8000
+  # Kullanıcı Yönetimi
+  - name: user-management-service
+    url: http://user_management_service:8000
+
+routes:
+  # Ingest Rotaları (Public)
+  - name: traffic-ingest-route
+    service: traffic-ingest-service
+    paths:
+      - /ingest/traffic
+    strip_path: true
+  - name: environment-ingest-route
+    service: environment-ingest-service
+    paths:
+      - /ingest/environment
+    strip_path: true
+      
+  # Analiz Rotaları (Korunmuş)
+  - name: traffic-analytics-route
+    service: traffic-analytics-service
+    paths:
+      - /api/traffic
+    strip_path: true
+    plugins:
+      - name: jwt
+  - name: environment-analytics-route
+    service: environment-analytics-service
+    paths:
+      - /api/environment
+    strip_path: true
+    plugins:
+      - name: jwt
+
+  # ML Rotaları (Korunmuş)
+  - name: traffic-ml-route
+    service: traffic-ml-service
+    paths:
+      - /api/predict/traffic
+    strip_path: true
+    plugins:
+      - name: jwt
+  - name: air-quality-ml-route
+    service: air-quality-ml-service
+    paths:
+      - /api/predict/airquality
+    strip_path: true
+    plugins:
+      - name: jwt
+      
+  # Kullanıcı Yönetimi Rotaları (Public)
+  - name: user-management-token-route
+    service: user-management-service
+    paths:
+      - /token
+    strip_path: false # /token yolunu koru
+  - name: user-management-register-route
+    service: user-management-service
+    paths:
+      - /users/register
+    strip_path: false # /users/register yolunu koru

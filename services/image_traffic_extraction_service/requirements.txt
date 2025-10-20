@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pika
+torch
+torchvision
+opencv-python-headless
+Pillow

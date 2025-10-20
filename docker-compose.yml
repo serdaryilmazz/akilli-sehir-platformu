@@ -1,0 +1,258 @@
+
+services:
+  ########################################
+  # TÜRKİYE AĞINDAKİ SERVİSLER           #
+  ########################################
+  traffic_sensor_ingest_service:
+    build: ./services/traffic_sensor_ingest_service
+    networks:
+      - common_net
+      - turkey_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    depends_on: [rabbitmq]
+    ports:
+      - "8011:8000"
+
+  traffic_analytics_service:
+    build: ./services/traffic_analytics_service
+    networks:
+      - common_net
+      - turkey_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - INFLUXDB_URL=http://influxdb:8086
+      - INFLUXDB_TOKEN=my-super-secret-token
+      - INFLUXDB_ORG=my-org
+      - INFLUXDB_BUCKET=smart_city_bucket
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=smart_city_db
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+    depends_on: [rabbitmq, influxdb, postgres]
+    ports:
+      - "8013:8000"
+
+  ml_traffic_prediction_service:
+    build: ./services/ml_traffic_prediction_service
+    networks:
+      - common_net
+      - turkey_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    depends_on:
+      - rabbitmq
+    ports:
+      - "8015:8000"
+
+  image_traffic_extraction_service:
+    build: ./services/image_traffic_extraction_service
+    networks:
+      - common_net
+      - turkey_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    # Bu servis de API Gateway üzerinden erişilebilir olmalı
+    ports:
+      - "8010:8000" # Test için doğrudan erişim isterseniz
+
+  ########################################
+  # ALMANYA AĞINDAKİ SERVİSLER           #
+  ########################################
+  environment_sensor_ingest_service:
+    build: ./services/environment_sensor_ingest_service
+    networks:
+      - common_net
+      - germany_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    depends_on: [rabbitmq]
+    ports:
+      - "8019:8000"
+
+  environment_analytics_service:
+    build: ./services/environment_analytics_service
+    networks:
+      - common_net
+      - germany_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - INFLUXDB_URL=http://influxdb:8086
+      - INFLUXDB_TOKEN=my-super-secret-token
+      - INFLUXDB_ORG=my-org
+      - INFLUXDB_BUCKET=smart_city_bucket
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=smart_city_db
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+    depends_on: [rabbitmq, influxdb, postgres]
+    ports:
+      - "8014:8000"
+
+  ml_air_quality_prediction_service:
+    build: ./services/ml_air_quality_prediction_service
+    networks:
+      - common_net
+      - germany_net
+    depends_on:
+      - rabbitmq
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    ports:
+      - "8016:8000"
+
+  image_environment_extraction_service:
+    build: ./services/image_environment_extraction_service
+    networks:
+      - common_net
+      - germany_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+
+  ########################################
+  # ORTAK SERVİSLER                      #
+  ########################################
+  data_preprocessing_service:
+    build: ./services/data_preprocessing_service
+    networks:
+      - common_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    depends_on: [rabbitmq]
+
+  user_management_service:
+    build: ./services/user_management_service
+    networks:
+      - common_net
+    environment:
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=smart_city_db
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+      - SECRET_KEY=my-super-secret-key-for-local-dev
+    depends_on: [postgres]
+    ports:
+      - "8017:8000"
+
+  notification_service:
+    build: ./services/notification_service
+    networks:
+      - common_net
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    depends_on: [rabbitmq]
+
+  smart_city_dashboard:
+    build: ./services/smart_city_dashboard
+    ports:
+      - "3000:3000"
+    networks:
+      - common_net
+
+  api_gateway:
+    image: kong:3.4
+    ports:
+      - "8000:8000"
+      - "8001:8001"
+    networks:
+      - common_net
+      - turkey_net
+      - germany_net
+    environment:
+      - KONG_DATABASE=off
+      - KONG_DECLARATIVE_CONFIG=/etc/kong/kong.yml
+    volumes:
+      - ./services/api_gateway:/etc/kong
+    depends_on:
+      - traffic_analytics_service # Tüm API servislerine bağımlı
+      - environment_analytics_service
+
+  ########################################
+  # ALTYAPI SERVİSLERİ                   #
+  ########################################
+  rabbitmq:
+    image: rabbitmq:3.11-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - common_net
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      # YENİ EKLENDİ: Başlangıçta exchange ve kuyrukları oluşturmak için
+      - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json
+
+  postgres:
+    image: postgres:14-alpine
+    environment:
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=smart_city_db
+    ports:
+      - "5432:5432"
+    networks:
+      - common_net
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # YENİ EKLENDİ: Başlangıçta tabloları oluşturmak için
+      - ./postgres/init:/docker-entrypoint-initdb.d
+
+  influxdb:
+    image: influxdb:2.7-alpine
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=password123
+      - DOCKER_INFLUXDB_INIT_ORG=my-org
+      - DOCKER_INFLUXDB_INIT_BUCKET=smart_city_bucket
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=my-super-secret-token
+    ports:
+      - "8086:8086"
+    networks:
+      - common_net
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+
+  # YENİ EKLENDİ: Prometheus servisi
+  prometheus:
+    image: prom/prometheus:v2.45.0
+    ports:
+      - "9090:9090"
+    networks:
+      - common_net
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+    command: --config.file=/etc/prometheus/prometheus.yml
+
+  # YENİ EKLENDİ: Grafana servisi
+  grafana:
+    image: grafana/grafana:9.5.3
+    ports:
+      - "3001:3000" # Dashboard ile çakışmaması için port 3001'e maplendi
+    networks:
+      - common_net
+    volumes:
+      - grafana_data:/var/lib/grafana
+      # Veri kaynağını ve panoları otomatik yüklemek için
+      - ./grafana/provisioning/:/etc/grafana/provisioning/
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    depends_on: [prometheus]
+
+# Ağ Tanımlamaları
+networks:
+  common_net:
+    driver: bridge
+  turkey_net:
+    driver: bridge
+  germany_net:
+    driver: bridge
+
+# Kalıcı Veri Alanları
+volumes:
+  rabbitmq_data:
+  postgres_data:
+  influxdb_data:
+  grafana_data:
+
